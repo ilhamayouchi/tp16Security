@@ -32,6 +32,7 @@ jobs:
           grep 'Traitement terminé' logs/application.log
           curl -fsS -u admin:$GRAFANA_PASSWORD "$graf/api/v1/provisioning/alert-rules/spring-latency" | jq .title
           (for i in {1..100}; do curl -fsS "$app/process" >/dev/null; sleep 0.4; done) &
+          python3 import4701.py
           sleep 48
           curl -fsS "$prom/api/v1/query?query=custom_requests_count_total" | jq -e '.data.result[0].value[1]|tonumber>10'
           npm install playwright@1.51.1 --no-save
@@ -48,3 +49,4 @@ jobs:
           path: captures/*.png
       - if: always()
         run: docker compose down
+

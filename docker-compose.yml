@@ -10,10 +10,16 @@ services:
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+  mailpit:
+    image: axllent/mailpit:v1.24.1
+    ports: ['127.0.0.1:8025:8025']
   grafana:
     image: grafana/grafana:11.6.5
     ports: ["127.0.0.1:3000:3000"]
     environment:
+      GF_SMTP_ENABLED: 'true'
+      GF_SMTP_HOST: mailpit:1025
+      GF_SMTP_FROM_ADDRESS: grafana@example.test
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
       GF_AUTH_ANONYMOUS_ENABLED: ${DEMO_VIEWER:-false}
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
@@ -23,3 +29,4 @@ services:
       - grafana-data:/var/lib/grafana
 volumes:
   grafana-data:
+
