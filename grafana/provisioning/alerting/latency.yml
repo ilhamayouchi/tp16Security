@@ -1,0 +1,36 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: spring
+    folder: Supervision
+    interval: 10s
+    rules:
+      - uid: spring-latency
+        title: Latence moyenne supérieure à 2 secondes
+        condition: B
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: prom
+            relativeTimeRange: {from: 60, to: 0}
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: 'sum(rate(http_server_requests_seconds_sum{uri="/process"}[1m])) / sum(rate(http_server_requests_seconds_count{uri="/process"}[1m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [2]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  type: query

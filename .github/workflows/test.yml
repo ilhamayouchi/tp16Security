@@ -1,0 +1,50 @@
+name: Supervision
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  supervision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DEMO_VIEWER: 'true'
+      GRAFANA_PASSWORD: local-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: maven
+      - run: mvn -B -ntp clean package
+      - run: docker compose up -d --build
+      - name: Tester les services
+        run: |
+          set -eo pipefail
+          app=http://localhost:8080
+          graf=http://localhost:3000
+          prom=http://localhost:9090
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 "$app/actuator/health" | jq -e '.status=="UP"'
+          curl -fsS "$app/actuator/info" | jq .
+          curl -fsS "$app/actuator/metrics" | jq -e '.names | index("jvm.memory.used")'
+          curl -fsS "$app/process"
+          curl -fsS "$app/actuator/prometheus" | grep custom_requests_count_total
+          grep 'Traitement terminé' logs/application.log
+          curl -fsS -u admin:$GRAFANA_PASSWORD "$graf/api/v1/provisioning/alert-rules/spring-latency" | jq .title
+          (for i in {1..100}; do curl -fsS "$app/process" >/dev/null; sleep 0.4; done) &
+          sleep 48
+          curl -fsS "$prom/api/v1/query?query=custom_requests_count_total" | jq -e '.data.result[0].value[1]|tonumber>10'
+          npm install playwright@1.51.1 --no-save
+          node capture.cjs
+          docker compose stop app
+          sleep 25
+          curl -fsS "$prom/api/v1/alerts" | jq -e '.data.alerts[] | select(.labels.alertname=="ApplicationDown" and .state=="firing")'
+      - if: failure()
+        run: docker compose logs --tail 25
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures
+          path: captures/*.png
+      - if: always()
+        run: docker compose down
